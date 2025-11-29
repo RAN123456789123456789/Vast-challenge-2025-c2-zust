@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D3.js 统计图表 - 节点类型分布</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            text-align: center;
+            color: #f5576c;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            margin: 30px 0;
+        }
+
+        .bar {
+            fill: steelblue;
+            transition: all 0.3s;
+        }
+
+        .bar:hover {
+            fill: #f5576c;
+            opacity: 0.8;
+        }
+
+        .axis {
+            font-size: 12px;
+        }
+
+        .axis-label {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .tooltip {
+            position: absolute;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border-radius: 5px;
+            pointer-events: none;
+            font-size: 12px;
+            opacity: 0;
+        }
+
+        .info-panel {
+            margin-top: 30px;
+            padding: 15px;
+            background: #fff5f5;
+            border-radius: 5px;
+            border-left: 4px solid #f5576c;
+        }
+
+        .dataset-selector {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .dataset-selector button {
+            padding: 10px 20px;
+            margin: 0 10px;
+            border: 2px solid #f5576c;
+            background: white;
+            color: #f5576c;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        .dataset-selector button.active {
+            background: #f5576c;
+            color: white;
+        }
+
+        .dataset-selector button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>📊 D3.js 统计图表可视化</h1>
+        <p class="subtitle">节点类型分布对比 - FILAH vs TROUT vs Journalist数据集</p>
+
+        <div class="dataset-selector">
+            <button class="active" onclick="switchDataset('FILAH')">FILAH数据集</button>
+            <button onclick="switchDataset('TROUT')">TROUT数据集</button>
+            <button onclick="switchDataset('journalist')">Journalist数据集</button>
+            <button onclick="showComparison()">对比视图</button>
+        </div>
+
+        <div class="chart-container">
+            <svg id="barChart"></svg>
+        </div>
+
+        <div class="chart-container">
+            <svg id="pieChart"></svg>
+        </div>
+
+        <div class="info-panel">
+            <strong>💡 D3.js 功能演示:</strong>
+            <ul>
+                <li><strong>柱状图:</strong> 使用D3.js的scale和axis创建坐标轴和柱状图</li>
+                <li><strong>饼图:</strong> 使用d3.arc和d3.pie创建饼图可视化</li>
+                <li><strong>动画过渡:</strong> 使用transition实现平滑的动画效果</li>
+                <li><strong>交互功能:</strong> 鼠标悬停显示详情，点击切换数据集</li>
+                <li><strong>数据绑定:</strong> 演示D3.js的数据驱动文档特性</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        let currentDataset = 'FILAH';
+        let allData = {};
+
+        // 加载所有数据集
+        Promise.all([
+            d3.json("FILAH.json").catch(() => null),
+            d3.json("TROUT.json").catch(() => null),
+            d3.json("journalist.json").catch(() => null)
+        ]).then(results => {
+            if (results[0]) allData.FILAH = results[0];
+            if (results[1]) allData.TROUT = results[1];
+            if (results[2]) allData.journalist = results[2];
+
+            if (allData.FILAH) {
+                updateCharts(allData.FILAH);
+            } else {
+                // 使用模拟数据
+                useSampleData();
+            }
+        });
+
+        function useSampleData() {
+            // 模拟数据用于演示
+            allData.FILAH = {
+                nodes: [
+                    { type: 'meeting', id: 'm1' }, { type: 'meeting', id: 'm2' }, { type: 'meeting', id: 'm3' },
+                    { type: 'entity.person', id: 'p1' }, { type: 'entity.person', id: 'p2' }, { type: 'entity.person', id: 'p3' },
+                    { type: 'place', id: 'pl1' }, { type: 'place', id: 'pl2' }, { type: 'place', id: 'pl3' }, { type: 'place', id: 'pl4' }, { type: 'place', id: 'pl5' },
+                    { type: 'topic', id: 't1' }, { type: 'topic', id: 't2' }, { type: 'topic', id: 't3' }, { type: 'topic', id: 't4' },
+                    { type: 'discussion', id: 'd1' }, { type: 'discussion', id: 'd2' }, { type: 'discussion', id: 'd3' }, { type: 'discussion', id: 'd4' }, { type: 'discussion', id: 'd5' }, { type: 'discussion', id: 'd6' },
+                    { type: 'plan', id: 'pl1' }, { type: 'plan', id: 'pl2' }, { type: 'plan', id: 'pl3' }
+                ]
+            };
+            allData.TROUT = {
+                nodes: [
+                    { type: 'meeting', id: 'm1' }, { type: 'meeting', id: 'm2' }, { type: 'meeting', id: 'm3' }, { type: 'meeting', id: 'm4' },
+                    { type: 'entity.person', id: 'p1' }, { type: 'entity.person', id: 'p2' }, { type: 'entity.person', id: 'p3' }, { type: 'entity.person', id: 'p4' }, { type: 'entity.person', id: 'p5' }, { type: 'entity.person', id: 'p6' },
+                    { type: 'place', id: 'pl1' }, { type: 'place', id: 'pl2' }, { type: 'place', id: 'pl3' },
+                    { type: 'topic', id: 't1' }, { type: 'topic', id: 't2' }, { type: 'topic', id: 't3' }, { type: 'topic', id: 't4' }, { type: 'topic', id: 't5' }, { type: 'topic', id: 't6' }, { type: 'topic', id: 't7' },
+                    { type: 'discussion', id: 'd1' }, { type: 'discussion', id: 'd2' }, { type: 'discussion', id: 'd3' }, { type: 'discussion', id: 'd4' }, { type: 'discussion', id: 'd5' }, { type: 'discussion', id: 'd6' }, { type: 'discussion', id: 'd7' }, { type: 'discussion', id: 'd8' }, { type: 'discussion', id: 'd9' }, { type: 'discussion', id: 'd10' },
+                    { type: 'plan', id: 'pl1' }, { type: 'plan', id: 'pl2' }, { type: 'plan', id: 'pl3' }, { type: 'plan', id: 'pl4' }, { type: 'plan', id: 'pl5' }
+                ]
+            };
+            allData.journalist = {
+                nodes: [
+                    { type: 'meeting', id: 'm1' }, { type: 'meeting', id: 'm2' }, { type: 'meeting', id: 'm3' }, { type: 'meeting', id: 'm4' }, { type: 'meeting', id: 'm5' }, { type: 'meeting', id: 'm6' }, { type: 'meeting', id: 'm7' }, { type: 'meeting', id: 'm8' },
+                    { type: 'entity.person', id: 'p1' }, { type: 'entity.person', id: 'p2' }, { type: 'entity.person', id: 'p3' }, { type: 'entity.person', id: 'p4' }, { type: 'entity.person', id: 'p5' }, { type: 'entity.person', id: 'p6' },
+                    { type: 'place', id: 'pl1' }, { type: 'place', id: 'pl2' }, { type: 'place', id: 'pl3' }, { type: 'place', id: 'pl4' }, { type: 'place', id: 'pl5' }, { type: 'place', id: 'pl6' }, { type: 'place', id: 'pl7' }, { type: 'place', id: 'pl8' },
+                    { type: 'topic', id: 't1' }, { type: 'topic', id: 't2' }, { type: 'topic', id: 't3' }, { type: 'topic', id: 't4' }, { type: 'topic', id: 't5' }, { type: 'topic', id: 't6' }, { type: 'topic', id: 't7' }, { type: 'topic', id: 't8' },
+                    { type: 'discussion', id: 'd1' }, { type: 'discussion', id: 'd2' }, { type: 'discussion', id: 'd3' }, { type: 'discussion', id: 'd4' }, { type: 'discussion', id: 'd5' }, { type: 'discussion', id: 'd6' }, { type: 'discussion', id: 'd7' }, { type: 'discussion', id: 'd8' }, { type: 'discussion', id: 'd9' }, { type: 'discussion', id: 'd10' }, { type: 'discussion', id: 'd11' }, { type: 'discussion', id: 'd12' }, { type: 'discussion', id: 'd13' }, { type: 'discussion', id: 'd14' }, { type: 'discussion', id: 'd15' }, { type: 'discussion', id: 'd16' },
+                    { type: 'plan', id: 'pl1' }, { type: 'plan', id: 'pl2' }, { type: 'plan', id: 'pl3' }, { type: 'plan', id: 'pl4' }, { type: 'plan', id: 'pl5' }, { type: 'plan', id: 'pl6' }, { type: 'plan', id: 'pl7' }, { type: 'plan', id: 'pl8' }
+                ]
+            };
+            updateCharts(allData.FILAH);
+        }
+
+        function processData(data) {
+            const typeCount = {};
+            data.nodes.forEach(node => {
+                const type = node.type || 'unknown';
+                typeCount[type] = (typeCount[type] || 0) + 1;
+            });
+
+            return Object.entries(typeCount)
+                .map(([type, count]) => ({ type, count }))
+                .sort((a, b) => b.count - a.count);
+        }
+
+        function updateCharts(data) {
+            const processedData = processData(data);
+            drawBarChart(processedData);
+            drawPieChart(processedData);
+        }
+
+        function drawBarChart(data) {
+            const margin = { top: 40, right: 30, bottom: 60, left: 60 };
+            const width = 800 - margin.left - margin.right;
+            const height = 400 - margin.top - margin.bottom;
+
+            const svg = d3.select("#barChart")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom);
+
+            svg.selectAll("*").remove();
+
+            const g = svg.append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // 比例尺
+            const xScale = d3.scaleBand()
+                .domain(data.map(d => d.type))
+                .range([0, width])
+                .padding(0.2);
+
+            const yScale = d3.scaleLinear()
+                .domain([0, d3.max(data, d => d.count)])
+                .range([height, 0])
+                .nice();
+
+            // 坐标轴
+            const xAxis = d3.axisBottom(xScale);
+            const yAxis = d3.axisLeft(yScale).ticks(10);
+
+            g.append("g")
+                .attr("class", "axis")
+                .attr("transform", `translate(0,${height})`)
+                .call(xAxis)
+                .selectAll("text")
+                .attr("transform", "rotate(-45)")
+                .style("text-anchor", "end");
+
+            g.append("g")
+                .attr("class", "axis")
+                .call(yAxis);
+
+            // 标签
+            g.append("text")
+                .attr("class", "axis-label")
+                .attr("transform", "rotate(-90)")
+                .attr("y", 0 - margin.left)
+                .attr("x", 0 - (height / 2))
+                .attr("dy", "1em")
+                .style("text-anchor", "middle")
+                .text("节点数量");
+
+            g.append("text")
+                .attr("class", "axis-label")
+                .attr("transform", `translate(${width / 2}, ${height + margin.bottom - 10})`)
+                .style("text-anchor", "middle")
+                .text("节点类型");
+
+            // 柱状图
+            const bars = g.selectAll(".bar")
+                .data(data);
+
+            bars.enter()
+                .append("rect")
+                .attr("class", "bar")
+                .merge(bars)
+                .attr("x", d => xScale(d.type))
+                .attr("width", xScale.bandwidth())
+                .attr("y", height)
+                .attr("height", 0)
+                .transition()
+                .duration(1000)
+                .attr("y", d => yScale(d.count))
+                .attr("height", d => height - yScale(d.count))
+                .on("mouseover", function (event, d) {
+                    d3.select(this).attr("fill", "#f5576c");
+                    showTooltip(event, `${d.type}: ${d.count}个节点`);
+                })
+                .on("mouseout", function () {
+                    d3.select(this).attr("fill", "steelblue");
+                    hideTooltip();
+                });
+
+            bars.exit().remove();
+
+            // 数值标签
+            g.selectAll(".label").remove();
+            g.selectAll(".label")
+                .data(data)
+                .enter()
+                .append("text")
+                .attr("class", "label")
+                .attr("x", d => xScale(d.type) + xScale.bandwidth() / 2)
+                .attr("y", d => yScale(d.count) - 5)
+                .attr("text-anchor", "middle")
+                .text(d => d.count)
+                .style("font-size", "12px")
+                .style("fill", "#333");
+        }
+
+        function drawPieChart(data) {
+            const width = 600;
+            const height = 600;
+            const radius = Math.min(width, height) / 2 - 40;
+
+            const svg = d3.select("#pieChart")
+                .attr("width", width)
+                .attr("height", height);
+
+            svg.selectAll("*").remove();
+
+            const g = svg.append("g")
+                .attr("transform", `translate(${width / 2},${height / 2})`);
+
+            // 颜色比例尺
+            const color = d3.scaleOrdinal()
+                .domain(data.map(d => d.type))
+                .range(d3.schemeCategory10);
+
+            // 饼图生成器
+            const pie = d3.pie()
+                .value(d => d.count)
+                .sort(null);
+
+            const arc = d3.arc()
+                .innerRadius(0)
+                .outerRadius(radius);
+
+            const arcHover = d3.arc()
+                .innerRadius(0)
+                .outerRadius(radius + 10);
+
+            // 创建路径
+            const arcs = g.selectAll(".arc")
+                .data(pie(data));
+
+            arcs.enter()
+                .append("g")
+                .attr("class", "arc")
+                .merge(arcs)
+                .append("path")
+                .attr("fill", (d, i) => color(i))
+                .attr("d", arc)
+                .transition()
+                .duration(1000)
+                .attrTween("d", function (d) {
+                    const interpolate = d3.interpolate({ startAngle: 0, endAngle: 0 }, d);
+                    return function (t) {
+                        return arc(interpolate(t));
+                    };
+                })
+                .on("mouseover", function (event, d) {
+                    d3.select(this)
+                        .transition()
+                        .duration(200)
+                        .attr("d", arcHover);
+                    showTooltip(event, `${d.data.type}: ${d.data.count}个节点 (${((d.data.count / d3.sum(data, d => d.count)) * 100).toFixed(1)}%)`);
+                })
+                .on("mouseout", function (event, d) {
+                    d3.select(this)
+                        .transition()
+                        .duration(200)
+                        .attr("d", arc);
+                    hideTooltip();
+                });
+
+            // 标签
+            arcs.selectAll("text").remove();
+            arcs.append("text")
+                .attr("transform", d => `translate(${arc.centroid(d)})`)
+                .attr("dy", ".35em")
+                .style("text-anchor", "middle")
+                .style("font-size", "11px")
+                .style("font-weight", "bold")
+                .text(d => {
+                    const percent = (d.data.count / d3.sum(data, d => d.count) * 100).toFixed(0);
+                    return percent > 5 ? percent + "%" : "";
+                });
+
+            arcs.exit().remove();
+        }
+
+        function switchDataset(dataset) {
+            currentDataset = dataset;
+            document.querySelectorAll('.dataset-selector button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            if (allData[dataset]) {
+                updateCharts(allData[dataset]);
+            }
+        }
+
+        function showComparison() {
+            // 对比视图功能可以在这里实现
+            alert("对比视图功能：可以同时显示多个数据集的对比柱状图");
+        }
+
+        function showTooltip(event, text) {
+            const tooltip = d3.select("#tooltip");
+            tooltip
+                .style("opacity", 1)
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY - 10) + "px")
+                .text(text);
+        }
+
+        function hideTooltip() {
+            d3.select("#tooltip").style("opacity", 0);
+        }
+    </script>
+</body>
+
+</html>

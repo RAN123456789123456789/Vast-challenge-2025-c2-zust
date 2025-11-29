@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D3.js 数据集对比可视化</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .comparison-card {
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            background: #fafafa;
+        }
+
+        .comparison-card h3 {
+            margin-top: 0;
+            color: #667eea;
+            text-align: center;
+        }
+
+        .stat-box {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+
+        .stat-item {
+            text-align: center;
+            padding: 15px;
+            background: white;
+            border-radius: 5px;
+            min-width: 100px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+
+        .radar-chart {
+            margin: 20px 0;
+        }
+
+        .radar-area {
+            fill: rgba(102, 126, 234, 0.2);
+            stroke: #667eea;
+            stroke-width: 2;
+        }
+
+        .radar-line {
+            stroke: #667eea;
+            stroke-width: 2;
+            fill: none;
+        }
+
+        .radar-point {
+            fill: #667eea;
+            r: 4;
+        }
+
+        .axis-line {
+            stroke: #ccc;
+            stroke-width: 1;
+        }
+
+        .axis-label {
+            font-size: 11px;
+            fill: #666;
+        }
+
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+
+        .info-panel {
+            margin-top: 30px;
+            padding: 15px;
+            background: #e8f4f8;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+        }
+
+        .difference-indicator {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-left: 5px;
+        }
+
+        .positive {
+            background: #4caf50;
+            color: white;
+        }
+
+        .negative {
+            background: #f44336;
+            color: white;
+        }
+
+        .neutral {
+            background: #ff9800;
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>📊 D3.js 数据集对比可视化</h1>
+        <p class="subtitle">FILAH vs TROUT vs Journalist - 数据规模与结构对比分析</p>
+
+        <div class="comparison-grid">
+            <div class="comparison-card">
+                <h3>FILAH 数据集</h3>
+                <div class="stat-box">
+                    <div class="stat-item">
+                        <div class="stat-value" id="filah-nodes">-</div>
+                        <div class="stat-label">节点数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="filah-links">-</div>
+                        <div class="stat-label">链接数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="filah-types">-</div>
+                        <div class="stat-label">节点类型</div>
+                    </div>
+                </div>
+                <div id="filah-radar" class="radar-chart"></div>
+            </div>
+
+            <div class="comparison-card">
+                <h3>TROUT 数据集</h3>
+                <div class="stat-box">
+                    <div class="stat-item">
+                        <div class="stat-value" id="trout-nodes">-</div>
+                        <div class="stat-label">节点数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="trout-links">-</div>
+                        <div class="stat-label">链接数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="trout-types">-</div>
+                        <div class="stat-label">节点类型</div>
+                    </div>
+                </div>
+                <div id="trout-radar" class="radar-chart"></div>
+            </div>
+        </div>
+
+        <div class="comparison-card" style="margin-top: 20px;">
+            <h3>Journalist 完整数据集</h3>
+            <div class="stat-box">
+                <div class="stat-item">
+                    <div class="stat-value" id="journalist-nodes">-</div>
+                    <div class="stat-label">节点数</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="journalist-links">-</div>
+                    <div class="stat-label">链接数</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="journalist-types">-</div>
+                    <div class="stat-label">节点类型</div>
+                </div>
+            </div>
+            <div id="journalist-radar" class="radar-chart"></div>
+        </div>
+
+        <div class="comparison-card" style="margin-top: 20px;">
+            <h3>对比分析</h3>
+            <div id="comparison-chart"></div>
+        </div>
+
+        <div class="info-panel">
+            <strong>💡 D3.js 功能演示:</strong>
+            <ul>
+                <li><strong>多数据集对比:</strong> 使用D3.js同时可视化多个数据集</li>
+                <li><strong>雷达图:</strong> 使用极坐标系统展示多维度数据对比</li>
+                <li><strong>动态更新:</strong> 数据加载后自动更新所有图表</li>
+                <li><strong>统计计算:</strong> 实时计算和显示数据统计信息</li>
+                <li><strong>差异高亮:</strong> 自动识别并高亮显示数据集间的差异</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        let datasets = {};
+
+        // 加载数据
+        Promise.all([
+            d3.json("FILAH.json").then(d => ({ name: 'FILAH', data: d })).catch(() => null),
+            d3.json("TROUT.json").then(d => ({ name: 'TROUT', data: d })).catch(() => null),
+            d3.json("journalist.json").then(d => ({ name: 'journalist', data: d })).catch(() => null)
+        ]).then(results => {
+            results.forEach(result => {
+                if (result) {
+                    datasets[result.name] = result.data;
+                }
+            });
+
+            // 如果没有加载到数据，使用模拟数据
+            if (Object.keys(datasets).length === 0) {
+                useSampleData();
+            }
+
+            updateAllVisualizations();
+        });
+
+        function useSampleData() {
+            datasets.FILAH = {
+                nodes: Array(396).fill(0).map((_, i) => ({
+                    type: ['meeting', 'entity.person', 'place', 'topic', 'discussion', 'plan'][i % 6],
+                    id: `f${i}`
+                })),
+                links: Array(765).fill(0).map((_, i) => ({
+                    source: `f${i % 396}`,
+                    target: `f${(i + 1) % 396}`,
+                    role: 'part_of'
+                }))
+            };
+
+            datasets.TROUT = {
+                nodes: Array(164).fill(0).map((_, i) => ({
+                    type: ['meeting', 'entity.person', 'place', 'topic', 'discussion', 'plan'][i % 6],
+                    id: `t${i}`
+                })),
+                links: Array(378).fill(0).map((_, i) => ({
+                    source: `t${i % 164}`,
+                    target: `t${(i + 1) % 164}`,
+                    role: 'part_of'
+                }))
+            };
+
+            datasets.journalist = {
+                nodes: Array(740).fill(0).map((_, i) => ({
+                    type: ['meeting', 'entity.person', 'place', 'topic', 'discussion', 'plan'][i % 6],
+                    id: `j${i}`
+                })),
+                links: Array(2436).fill(0).map((_, i) => ({
+                    source: `j${i % 740}`,
+                    target: `j${(i + 1) % 740}`,
+                    role: 'part_of'
+                }))
+            };
+        }
+
+        function calculateStats(data) {
+            const typeCount = {};
+            data.nodes.forEach(node => {
+                const type = node.type || 'unknown';
+                typeCount[type] = (typeCount[type] || 0) + 1;
+            });
+
+            return {
+                nodeCount: data.nodes.length,
+                linkCount: data.links.length,
+                typeCount: Object.keys(typeCount).length,
+                typeDistribution: typeCount
+            };
+        }
+
+        function updateAllVisualizations() {
+            const filahStats = calculateStats(datasets.FILAH);
+            const troutStats = calculateStats(datasets.TROUT);
+            const journalistStats = datasets.journalist ? calculateStats(datasets.journalist) : null;
+
+            // 更新统计数字
+            document.getElementById('filah-nodes').textContent = filahStats.nodeCount;
+            document.getElementById('filah-links').textContent = filahStats.linkCount;
+            document.getElementById('filah-types').textContent = filahStats.typeCount;
+
+            document.getElementById('trout-nodes').textContent = troutStats.nodeCount;
+            document.getElementById('trout-links').textContent = troutStats.linkCount;
+            document.getElementById('trout-types').textContent = troutStats.typeCount;
+
+            if (journalistStats) {
+                document.getElementById('journalist-nodes').textContent = journalistStats.nodeCount;
+                document.getElementById('journalist-links').textContent = journalistStats.linkCount;
+                document.getElementById('journalist-types').textContent = journalistStats.typeCount;
+            }
+
+            // 绘制雷达图
+            drawRadarChart('filah-radar', filahStats, '#667eea');
+            drawRadarChart('trout-radar', troutStats, '#f5576c');
+            if (journalistStats) {
+                drawRadarChart('journalist-radar', journalistStats, '#4ecdc4');
+            }
+
+            // 绘制对比图表
+            drawComparisonChart(filahStats, troutStats, journalistStats);
+        }
+
+        function drawRadarChart(containerId, stats, color) {
+            const width = 300;
+            const height = 300;
+            const radius = Math.min(width, height) / 2 - 20;
+
+            const svg = d3.select(`#${containerId}`)
+                .html('')
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height);
+
+            const g = svg.append('g')
+                .attr('transform', `translate(${width / 2},${height / 2})`);
+
+            // 准备数据（选择主要类型）
+            const mainTypes = ['meeting', 'entity.person', 'place', 'topic', 'discussion', 'plan'];
+            const values = mainTypes.map(type => {
+                const count = stats.typeDistribution[type] || 0;
+                return (count / stats.nodeCount) * 100; // 转换为百分比
+            });
+
+            const angleSlice = (Math.PI * 2) / mainTypes.length;
+
+            // 创建比例尺
+            const rScale = d3.scaleLinear()
+                .domain([0, 100])
+                .range([0, radius]);
+
+            // 绘制轴线
+            mainTypes.forEach((type, i) => {
+                const angle = (angleSlice * i) - (Math.PI / 2);
+                const x = Math.cos(angle) * radius;
+                const y = Math.sin(angle) * radius;
+
+                g.append('line')
+                    .attr('class', 'axis-line')
+                    .attr('x1', 0)
+                    .attr('y1', 0)
+                    .attr('x2', x)
+                    .attr('y2', y);
+
+                g.append('text')
+                    .attr('class', 'axis-label')
+                    .attr('x', Math.cos(angle) * (radius + 10))
+                    .attr('y', Math.sin(angle) * (radius + 10))
+                    .attr('text-anchor', 'middle')
+                    .text(type.split('.')[1] || type);
+            });
+
+            // 绘制网格线
+            [20, 40, 60, 80, 100].forEach(level => {
+                g.append('circle')
+                    .attr('r', rScale(level))
+                    .attr('fill', 'none')
+                    .attr('stroke', '#ddd')
+                    .attr('stroke-width', 1);
+            });
+
+            // 绘制数据区域
+            const line = d3.lineRadial()
+                .angle((d, i) => (angleSlice * i) - (Math.PI / 2))
+                .radius(d => rScale(d))
+                .curve(d3.curveLinearClosed);
+
+            g.append('path')
+                .datum(values)
+                .attr('class', 'radar-area')
+                .attr('d', line)
+                .attr('fill', color)
+                .attr('fill-opacity', 0.2)
+                .attr('stroke', color)
+                .attr('stroke-width', 2);
+
+            // 绘制数据点
+            values.forEach((value, i) => {
+                const angle = (angleSlice * i) - (Math.PI / 2);
+                const x = Math.cos(angle) * rScale(value);
+                const y = Math.sin(angle) * rScale(value);
+
+                g.append('circle')
+                    .attr('class', 'radar-point')
+                    .attr('cx', x)
+                    .attr('cy', y)
+                    .attr('fill', color);
+            });
+        }
+
+        function drawComparisonChart(filahStats, troutStats, journalistStats) {
+            const margin = { top: 40, right: 30, bottom: 60, left: 80 };
+            const width = 800 - margin.left - margin.right;
+            const height = 400 - margin.top - margin.bottom;
+
+            const svg = d3.select('#comparison-chart')
+                .html('')
+                .append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom);
+
+            const g = svg.append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            const datasets = [
+                { name: 'FILAH', stats: filahStats, color: '#667eea' },
+                { name: 'TROUT', stats: troutStats, color: '#f5576c' },
+            ];
+
+            if (journalistStats) {
+                datasets.push({ name: 'Journalist', stats: journalistStats, color: '#4ecdc4' });
+            }
+
+            const metrics = ['nodeCount', 'linkCount', 'typeCount'];
+            const metricLabels = ['节点数', '链接数', '节点类型数'];
+
+            const xScale = d3.scaleBand()
+                .domain(metrics)
+                .range([0, width])
+                .padding(0.2);
+
+            const maxValue = d3.max(datasets, d => d3.max(metrics, m => d.stats[m]));
+            const yScale = d3.scaleLinear()
+                .domain([0, maxValue * 1.1])
+                .range([height, 0]);
+
+            const xSubScale = d3.scaleBand()
+                .domain(datasets.map(d => d.name))
+                .range([0, xScale.bandwidth()])
+                .padding(0.05);
+
+            // 坐标轴
+            g.append('g')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(xScale).tickFormat((d, i) => metricLabels[i]));
+
+            g.append('g')
+                .call(d3.axisLeft(yScale));
+
+            // 绘制柱状图
+            datasets.forEach((dataset, i) => {
+                const bars = g.selectAll(`.bar-${i}`)
+                    .data(metrics);
+
+                bars.enter()
+                    .append('rect')
+                    .attr('class', `bar-${i}`)
+                    .merge(bars)
+                    .attr('x', d => xScale(d) + xSubScale(dataset.name))
+                    .attr('y', height)
+                    .attr('width', xSubScale.bandwidth())
+                    .attr('height', 0)
+                    .attr('fill', dataset.color)
+                    .transition()
+                    .duration(1000)
+                    .attr('y', d => yScale(dataset.stats[d]))
+                    .attr('height', d => height - yScale(dataset.stats[d]));
+            });
+
+            // 图例
+            const legend = g.append('g')
+                .attr('transform', `translate(${width / 2 - 100}, -20)`);
+
+            datasets.forEach((dataset, i) => {
+                const legendItem = legend.append('g')
+                    .attr('transform', `translate(${i * 120}, 0)`);
+
+                legendItem.append('rect')
+                    .attr('width', 15)
+                    .attr('height', 15)
+                    .attr('fill', dataset.color);
+
+                legendItem.append('text')
+                    .attr('x', 20)
+                    .attr('y', 12)
+                    .text(dataset.name);
+            });
+        }
+    </script>
+</body>
+
+</html>

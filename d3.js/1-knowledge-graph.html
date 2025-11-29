@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D3.js 知识图谱可视化 - 网络图</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 5px;
+        }
+
+        .controls label {
+            margin-right: 15px;
+            font-weight: bold;
+        }
+
+        .controls select,
+        .controls button {
+            padding: 8px 15px;
+            margin-right: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .controls button {
+            background: #667eea;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .controls button:hover {
+            background: #5568d3;
+        }
+
+        #graph {
+            width: 100%;
+            height: 700px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #fafafa;
+        }
+
+        .node {
+            cursor: pointer;
+        }
+
+        .node:hover {
+            stroke: #333;
+            stroke-width: 3px;
+        }
+
+        .link {
+            stroke: #999;
+            stroke-opacity: 0.6;
+            stroke-width: 2px;
+        }
+
+        .tooltip {
+            position: absolute;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            border-radius: 5px;
+            pointer-events: none;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+
+        .legend-item {
+            display: inline-block;
+            margin-right: 20px;
+            margin-bottom: 10px;
+        }
+
+        .legend-color {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 5px;
+            vertical-align: middle;
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e8f4f8;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🌐 D3.js 知识图谱可视化</h1>
+        <p class="subtitle">交互式网络图 - 展示FILAH数据集的知识图谱结构</p>
+
+        <div class="controls">
+            <label>节点类型筛选:</label>
+            <select id="nodeTypeFilter">
+                <option value="all">全部类型</option>
+                <option value="entity.person">人员</option>
+                <option value="meeting">会议</option>
+                <option value="place">地点</option>
+                <option value="topic">主题</option>
+                <option value="discussion">讨论</option>
+                <option value="plan">计划</option>
+            </select>
+            <button onclick="resetZoom()">重置视图</button>
+            <button onclick="toggleLabels()">切换标签</button>
+            <span id="nodeCount" style="margin-left: 20px; font-weight: bold;"></span>
+        </div>
+
+        <svg id="graph"></svg>
+
+        <div class="legend">
+            <strong>图例:</strong>
+            <div class="legend-item"><span class="legend-color" style="background: #ff6b6b;"></span>人员 (Person)</div>
+            <div class="legend-item"><span class="legend-color" style="background: #4ecdc4;"></span>会议 (Meeting)</div>
+            <div class="legend-item"><span class="legend-color" style="background: #45b7d1;"></span>地点 (Place)</div>
+            <div class="legend-item"><span class="legend-color" style="background: #f9ca24;"></span>主题 (Topic)</div>
+            <div class="legend-item"><span class="legend-color" style="background: #6c5ce7;"></span>讨论 (Discussion)
+            </div>
+            <div class="legend-item"><span class="legend-color" style="background: #a29bfe;"></span>计划 (Plan)</div>
+            <div class="legend-item"><span class="legend-color" style="background: #95a5a6;"></span>其他</div>
+        </div>
+
+        <div class="info-panel">
+            <strong>💡 D3.js 功能演示:</strong>
+            <ul>
+                <li><strong>力导向布局:</strong> 使用D3.js的forceSimulation自动布局节点</li>
+                <li><strong>交互功能:</strong> 拖拽节点、鼠标悬停显示详情、点击筛选</li>
+                <li><strong>动态更新:</strong> 根据筛选条件实时更新视图</li>
+                <li><strong>缩放和平移:</strong> 支持鼠标滚轮缩放和拖拽平移</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        let graphData = null;
+        let simulation = null;
+        let showLabels = true;
+        let filteredNodes = [];
+        let filteredLinks = [];
+
+        // 节点类型颜色映射
+        const nodeColors = {
+            'entity.person': '#ff6b6b',
+            'meeting': '#4ecdc4',
+            'place': '#45b7d1',
+            'topic': '#f9ca24',
+            'discussion': '#6c5ce7',
+            'plan': '#a29bfe',
+            'entity.organization': '#fd79a8',
+            'default': '#95a5a6'
+        };
+
+        // 加载数据
+        d3.json("FILAH.json").then(data => {
+            graphData = data;
+            initializeGraph(data);
+        }).catch(error => {
+            console.error("加载数据失败:", error);
+            document.getElementById("graph").innerHTML =
+                '<text x="50%" y="50%" text-anchor="middle" fill="#999">数据加载失败，请确保FILAH.json文件在同一目录</text>';
+        });
+
+        function initializeGraph(data) {
+            const svg = d3.select("#graph");
+            const width = document.getElementById("graph").clientWidth;
+            const height = document.getElementById("graph").clientHeight;
+
+            // 清空SVG
+            svg.selectAll("*").remove();
+
+            // 创建缩放行为
+            const zoom = d3.zoom()
+                .scaleExtent([0.1, 4])
+                .on("zoom", (event) => {
+                    container.attr("transform", event.transform);
+                });
+
+            svg.call(zoom);
+
+            // 创建容器组
+            const container = svg.append("g");
+
+            // 初始化数据
+            filteredNodes = data.nodes.slice(0, 100); // 限制节点数量以提高性能
+            filteredLinks = data.links.filter(link => {
+                const sourceExists = filteredNodes.some(n => n.id === link.source);
+                const targetExists = filteredNodes.some(n => n.id === link.target);
+                return sourceExists && targetExists;
+            }).slice(0, 200); // 限制链接数量
+
+            // 创建力导向图
+            simulation = d3.forceSimulation(filteredNodes)
+                .force("link", d3.forceLink(filteredLinks).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collision", d3.forceCollide().radius(20));
+
+            // 创建链接
+            const link = container.append("g")
+                .selectAll("line")
+                .data(filteredLinks)
+                .enter().append("line")
+                .attr("class", "link")
+                .attr("stroke-width", d => Math.sqrt(d.value || 1) * 2);
+
+            // 创建节点组
+            const node = container.append("g")
+                .selectAll("circle")
+                .data(filteredNodes)
+                .enter().append("circle")
+                .attr("class", "node")
+                .attr("r", d => {
+                    // 根据节点类型设置大小
+                    if (d.type === 'entity.person') return 12;
+                    if (d.type === 'meeting') return 10;
+                    return 8;
+                })
+                .attr("fill", d => nodeColors[d.type] || nodeColors.default)
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 2)
+                .call(drag(simulation))
+                .on("mouseover", showTooltip)
+                .on("mouseout", hideTooltip);
+
+            // 创建标签
+            const labels = container.append("g")
+                .selectAll("text")
+                .data(filteredNodes)
+                .enter().append("text")
+                .attr("class", "label")
+                .text(d => {
+                    if (d.name) return d.name;
+                    if (d.label) return d.label.length > 15 ? d.label.substring(0, 15) + "..." : d.label;
+                    return d.id.length > 10 ? d.id.substring(0, 10) + "..." : d.id;
+                })
+                .attr("font-size", "10px")
+                .attr("dx", 15)
+                .attr("dy", 4)
+                .style("opacity", showLabels ? 1 : 0);
+
+            // 更新位置
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                node
+                    .attr("cx", d => d.x)
+                    .attr("cy", d => d.y);
+
+                labels
+                    .attr("x", d => d.x)
+                    .attr("y", d => d.y);
+            });
+
+            updateNodeCount();
+        }
+
+        function drag(simulation) {
+            function dragstarted(event, d) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+
+            function dragended(event, d) {
+                if (!event.active) simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+
+            return d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended);
+        }
+
+        function showTooltip(event, d) {
+            const tooltip = d3.select("#tooltip");
+            let content = `<strong>${d.id}</strong><br/>`;
+            content += `类型: ${d.type || 'unknown'}<br/>`;
+            if (d.name) content += `名称: ${d.name}<br/>`;
+            if (d.role) content += `角色: ${d.role}<br/>`;
+            if (d.label) content += `标签: ${d.label}`;
+
+            tooltip
+                .style("opacity", 1)
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY - 10) + "px")
+                .html(content);
+        }
+
+        function hideTooltip() {
+            d3.select("#tooltip").style("opacity", 0);
+        }
+
+        function resetZoom() {
+            const svg = d3.select("#graph");
+            svg.transition().duration(750).call(
+                d3.zoom().transform,
+                d3.zoomIdentity
+            );
+        }
+
+        function toggleLabels() {
+            showLabels = !showLabels;
+            d3.selectAll(".label").style("opacity", showLabels ? 1 : 0);
+        }
+
+        function updateNodeCount() {
+            document.getElementById("nodeCount").textContent =
+                `节点数: ${filteredNodes.length} | 链接数: ${filteredLinks.length}`;
+        }
+
+        // 筛选功能
+        document.getElementById("nodeTypeFilter").addEventListener("change", function () {
+            const selectedType = this.value;
+            if (selectedType === "all") {
+                filteredNodes = graphData.nodes.slice(0, 100);
+            } else {
+                filteredNodes = graphData.nodes.filter(n => n.type === selectedType).slice(0, 100);
+            }
+
+            filteredLinks = graphData.links.filter(link => {
+                const sourceExists = filteredNodes.some(n => n.id === link.source);
+                const targetExists = filteredNodes.some(n => n.id === link.target);
+                return sourceExists && targetExists;
+            }).slice(0, 200);
+
+            initializeGraph({ nodes: filteredNodes, links: filteredLinks });
+        });
+    </script>
+</body>
+
+</html>
